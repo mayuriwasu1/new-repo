@@ -1,100 +1,79 @@
 /* eslint-env node */
 
-// ----- Initialize Express -----
+// ----- Load environment variables -----
+require('dotenv').config();
 
-var express = require('express')
-var app = express()
+// ----- Initialize Express -----
+const express = require('express');
+const app = express();
+
+console.log("MONGO URI:", process.env.MONGODB_URI);
 
 // ----- Configuration -----
+const port = process.env.PORT || 3000;
 
-var port = process.env.PORT || 3000
+// ----- Routes -----
+const routes = require('./routes.js');
 
-var dbport = process.env.MONGODB_URI 
+// ----- MongoDB (Mongoose) -----
+const mongoose = require('mongoose');
 
-var routes = require('./routes.js')
+const mongoURI = process.env.MONGODB_URI;
+
+if (!mongoURI) {
+	console.error("❌ MONGODB_URI is missing in .env file");
+	process.exit(1);
+}
+
+mongoose.connect(mongoURI)
+	.then(() => console.log("✅ MongoDB connected successfully"))
+	.catch(err => console.error("❌ MongoDB connection error:", err));
 
 // ----- Middleware -----
+const bodyParser = require('body-parser');
 
-//Import the mongoose module
-var mongoose = require('mongoose')
+app.use(bodyParser.urlencoded({ extended: false }));
+app.use(bodyParser.json());
 
-//Set up default mongoose connection
-mongoose.connect(dbport, { useNewUrlParser: true })
-// Get Mongoose to use the global promise library
-mongoose.Promise = global.Promise
-//Get the default connection
-var db = mongoose.connection
+// ----- View Engine -----
+app.set('view engine', 'pug');
+app.set('views', './views');
 
-//Bind connection to error event (to get notification of connection errors)
-db.on('error', console.error.bind(console, 'MongoDB connection error:'))
+// ----- CORS -----
+const cors = require('cors');
+app.use(cors());
 
-// -----
+// ----- Favicon -----
+const favicon = require('serve-favicon');
+const path = require('path');
 
-var bodyParser = require('body-parser')
+app.use(favicon(path.join(__dirname, 'www', 'favicon.ico')));
 
-//To parse URL encoded data
-app.use(
-	bodyParser.urlencoded({
-		extended: false
-	})
-)
+// ----- Static Files -----
+app.use(express.static('www'));
 
-//To parse json data
-app.use(bodyParser.json())
+// ----- Routes -----
+app.use('/', routes);
 
-// -----
+// ----- 404 Handler -----
+app.use(function (req, res) {
+	res.status(404);
 
-app.set('view engine', 'pug')
-app.set('views', './views')
-
-// -----
-
-var cors = require('cors')
-app.use(cors())
-
-// -----
-
-var favicon = require('serve-favicon')
-app.use(favicon('./www/favicon.ico'))
-
-// -----
-
-app.use(express.static('www'))
-
-// -----
-
-app.use('/', routes)
-
-// -----
-
-app.use(function(req, res) {
-	res.status(404)
-
-	// respond with html page
 	if (req.accepts('html')) {
-		res.render('404', {
-			url: req.url
-		})
-		return
+		res.render('404', { url: req.url });
+		return;
 	}
 
-	// respond with json
 	if (req.accepts('json')) {
-		res.send({
-			error: 'Not found'
-		})
-		return
+		res.send({ error: 'Not found' });
+		return;
 	}
 
-	// default to plain-text. send()
-	res.type('txt').send('Not found')
-})
+	res.type('txt').send('Not found');
+});
 
-// ----- Start listening -----
-
-app.listen(port, function(err) {
-	if (err) {
-		throw err
-	}
-	console.log('App listening on port ' + port)
-})
+// ----- Start Server -----
+app.listen(port, function (err) {
+	if (err) throw err;
+	console.log('🚀 App listening on port ' + port);
+});
